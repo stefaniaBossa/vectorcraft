@@ -11122,3 +11122,8 @@ swatch	Yellow Green	Verde-amarelado
 # #5804 native-picked raster editor (draft translations; native review welcome).
 	Edit Original with:	Editar original com:
 file-filter	Applications	Aplicativos
+	Alignment	Alinhamento
+	Caps	Extremidades
+	Open paths use centered strokes	Caminhos abertos usam traçado centralizado
+	Dashed line	Linha tracejada
+	Notched Arrow	Seta entalhada
