@@ -295,7 +295,7 @@ fn unit_kind(unit: Unit) -> UnitKind {
 
 /// The General tab (units, bleed, artboard editing, options).
 fn general() -> Vec<PropertyRow> {
-    let units = Unit::ALL.iter().map(|u| (u.label().to_string(), u.label().to_string()));
+    let units = Unit::ALL.iter().map(|u| (u.label().to_string(), crate::i18n::t(u.label()).to_string()));
     vec![
         choice("units", tl!("Units:"), units),
         PropertyRow::field(Param::custom("bleed", tl!("Bleed:"), bleed_row).companions(["bleedLinked"])),
@@ -1481,5 +1481,66 @@ mod tests {
         let st = app.session.active().unwrap();
         assert_eq!((st.doc.setup.grid_size, st.doc.setup.grid_colors), (vectorcraft_doc::GridSize::Medium, LIGHT.map(hex)));
         assert_eq!(undo_steps(&app), 0);
+    }
+
+    /// The Units list's options as the General tab holds them: (value, text shown).
+    fn units_options() -> Vec<(String, String)> {
+        let rows = super::general();
+        let units = rows
+            .iter()
+            .find_map(|row| match row {
+                PropertyRow::Field(param) if param.key == "units" => Some(param),
+                _ => None,
+            })
+            .expect("the General tab has a Units row");
+        let ParamKind::Choice { options, .. } = &units.kind else { panic!("Units is a choice") };
+        options.iter().map(|(id, text)| (id.clone(), text.as_str().to_owned())).collect()
+    }
+
+    /// The ten unit names in English, as the document stores them, in the order the list shows them.
+    const UNIT_NAMES: [&str; 10] = ["Points", "Picas", "Inches", "Millimeters", "Centimeters", "Pixels", "Feet & Inches", "Meters", "Yards", "Feet"];
+
+    /// In Portuguese (Brazil) the Units list shows the catalog's names, and each option's value stays
+    /// the English name.
+    #[test]
+    fn the_units_list_shows_the_portuguese_names_and_keeps_the_english_values() {
+        crate::i18n::set_current(crate::i18n::Lang::from_code("pt-br").expect("Portuguese (Brazil)"));
+        let options = units_options();
+        crate::i18n::set_current(crate::i18n::Lang::EN);
+        let shown: Vec<&str> = options.iter().map(|(_, text)| text.as_str()).collect();
+        let values: Vec<&str> = options.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(shown, ["Pontos", "Picas", "Polegadas", "Milímetros", "Centímetros", "Pixels", "Pés e Polegadas", "Metros", "Jardas", "Pés"]);
+        assert_eq!(values, UNIT_NAMES);
+    }
+
+    /// In English, the default, the Units list shows the same ten names in the same order as before.
+    #[test]
+    fn the_units_list_in_english_shows_the_english_names_in_order() {
+        crate::i18n::set_current(crate::i18n::Lang::EN);
+        let options = units_options();
+        let shown: Vec<&str> = options.iter().map(|(_, text)| text.as_str()).collect();
+        let values: Vec<&str> = options.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(shown, UNIT_NAMES);
+        assert_eq!(values, UNIT_NAMES);
+    }
+
+    /// In Portuguese (Brazil), choosing Milímetros and confirming stores the English `Millimeters`,
+    /// which `Unit::named` reads back as millimeters.
+    #[test]
+    fn choosing_millimeters_in_portuguese_stores_the_english_name() {
+        crate::i18n::set_current(crate::i18n::Lang::from_code("pt-br").expect("Portuguese (Brazil)"));
+        let (mut app, ctx) = new_app();
+        app.run("file.documentSetup", json!({})).unwrap();
+        let chosen = units_options().into_iter().find(|(_, text)| text == "Milímetros").map(|(id, _)| id);
+        crate::i18n::set_current(crate::i18n::Lang::EN);
+        let chosen = chosen.expect("the list offers Milímetros");
+        set(&app, &ctx, "units", json!(chosen));
+        assert_eq!(fields(&app).text("units"), Some("Millimeters"));
+        assert!(press_ok(&mut app, &ctx));
+        let st = app.session.active().unwrap();
+        assert_eq!(
+            (st.doc.units, vectorcraft_doc::Unit::named("Millimeters")),
+            (vectorcraft_doc::Unit::Millimeters, Some(vectorcraft_doc::Unit::Millimeters))
+        );
     }
 }
